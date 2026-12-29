@@ -1,0 +1,101 @@
+CREATE TABLE park_project (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    capacity INT UNSIGNED NOT NULL,
+    timezone VARCHAR(50) NOT NULL DEFAULT 'Asia/Shanghai',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    creator VARCHAR(64) NOT NULL DEFAULT '',
+    create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updater VARCHAR(64) NOT NULL DEFAULT '',
+    update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    deleted BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    CONSTRAINT uq_park_project_code UNIQUE (tenant_id, code),
+    CONSTRAINT uq_park_project_scope UNIQUE (tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE park_area (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    project_id BIGINT NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    creator VARCHAR(64) NOT NULL DEFAULT '',
+    create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updater VARCHAR(64) NOT NULL DEFAULT '',
+    update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    deleted BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    CONSTRAINT uq_park_area_code UNIQUE (tenant_id, project_id, code),
+    CONSTRAINT uq_park_area_scope UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_park_area_project FOREIGN KEY (tenant_id, project_id) REFERENCES park_project (tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE park_lane (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    project_id BIGINT NOT NULL,
+    area_id BIGINT NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    direction VARCHAR(12) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    creator VARCHAR(64) NOT NULL DEFAULT '',
+    create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updater VARCHAR(64) NOT NULL DEFAULT '',
+    update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    deleted BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    CONSTRAINT ck_park_lane_direction CHECK (direction IN ('ENTRY','EXIT')),
+    CONSTRAINT uq_park_lane_code UNIQUE (tenant_id, project_id, code),
+    CONSTRAINT uq_park_lane_scope UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_park_lane_area FOREIGN KEY (tenant_id, project_id, area_id) REFERENCES park_area (tenant_id, project_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE park_device (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    project_id BIGINT NOT NULL,
+    lane_id BIGINT NOT NULL,
+    code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    brand VARCHAR(24) NOT NULL,
+    model VARCHAR(64) NOT NULL DEFAULT '',
+    protocol_version VARCHAR(32) NOT NULL,
+    firmware_version VARCHAR(64) NOT NULL DEFAULT '',
+    position VARCHAR(12) NOT NULL,
+    client_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    online BOOLEAN NOT NULL DEFAULT FALSE,
+    last_heartbeat DATETIME(3) NULL,
+    last_recognition DATETIME(3) NULL,
+    creator VARCHAR(64) NOT NULL DEFAULT '',
+    create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updater VARCHAR(64) NOT NULL DEFAULT '',
+    update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    deleted BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    CONSTRAINT ck_park_device_position CHECK (position IN ('PRIMARY','AUXILIARY')),
+    CONSTRAINT uq_park_device_serial UNIQUE (code),
+    CONSTRAINT uq_park_device_client UNIQUE (client_id),
+    CONSTRAINT uq_park_device_position UNIQUE (tenant_id, lane_id, position),
+    CONSTRAINT fk_park_device_lane FOREIGN KEY (tenant_id, project_id, lane_id) REFERENCES park_lane (tenant_id, project_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE park_user_project (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    project_id BIGINT NOT NULL,
+    creator VARCHAR(64) NOT NULL DEFAULT '',
+    create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updater VARCHAR(64) NOT NULL DEFAULT '',
+    update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    deleted BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    CONSTRAINT uq_park_user_project UNIQUE (tenant_id, user_id, project_id),
+    CONSTRAINT fk_park_user_project FOREIGN KEY (tenant_id, project_id) REFERENCES park_project (tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

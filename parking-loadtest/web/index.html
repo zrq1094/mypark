@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>摄像头压测台 · MR Parking</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="vue.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div id="app" v-cloak>
+      <header>
+        <div class="wrap top">
+          <img src="mark.svg" width="36" height="36" alt="" /><b>MR Parking</b>
+          <h1>摄像头压测台</h1>
+          <span class="space"></span
+          ><small :class="{bad:!connected}"
+            ><i></i>{{exited?'已退出':connected?'控制台已连接':'正在连接控制台'}}</small
+          >
+          <button @click="history"><icon name="history"></icon>历史报告</button>
+          <button @click="panel='help'"><icon name="help"></icon>使用说明</button>
+          <button :disabled="busy||!connected" @click="quit" title="退出程序">
+            <icon name="power"></icon>退出程序
+          </button>
+        </div>
+      </header>
+      <main class="wrap">
+        <form @submit.prevent="start" class="card config">
+          <h2>
+            <icon name="tune"></icon>压测配置<span class="space"></span
+            ><button type="button" :disabled="busy" @click="reset">恢复默认</button>
+          </h2>
+          <fieldset :disabled="busy||exited">
+            <label class="brand">摄像头协议<select v-model="f.Brand" @change="changeBrand">
+ <option v-for="(name,key) in brands" :value="key">{{name}}</option></select></label>
+ <div class="switch">
+              <button
+                v-for="(v,k) in targets"
+                type="button"
+                :class="{chosen:f.Target===k}"
+                @click="f.Target=k;confirmEnv=false;error=''"
+              >
+                {{v}}
+              </button>
+            </div>
+            <p v-if="f.Target==='local'" class="notice">使用内置 MQTT 服务，不连接停车平台。</p>
+            <div v-else class="external">
+              <div class="pair addr">
+                <label
+                  >测试 Broker 地址<input required v-model.trim="f.Host" placeholder="内网 IPv4"
+                /></label>
+                <label
+                  >端口<input type="number" required min="1" max="65535" v-model.number="f.Port"
+                /></label>
+              </div>
+              <label class="check"><input type="checkbox" v-model="f.TLS" />启用 TLS，校验服务器证书</label>
+              <div class="actions">
+                <label class="upload" tabindex="0" @keydown.enter.prevent="$refs.file.click()"
+                  >导入账号<input ref="file" type="file" accept=".txt" @change="importFile" hidden
+                /></label>
+                <button type="button" @click="accounts">生成 {{f.Cameras}} 个新账号</button>
+              </div>
+              <p v-if="credentials">已读取 {{accountCount}} 个账号，按文件顺序使用</p>
+              <p v-else>导入测试服已配置的 bulk.txt，生成文件不会自动注册。</p>
+              <label class="check"
+                ><input
+                  type="checkbox"
+                  required
+                  v-model="confirmEnv"
+                />已确认是隔离测试环境，无真实道闸</label
+              >
+              <button type="button" class="register" @click="openRegister">批量登记测试车道与相机 ›</button>
+              <p>平台对每台设备每秒最多处理 60 条上行消息，含心跳和回执。超过时仍可能收到 Broker 确认。</p>
+            </div>
+            <label
+              >压测场景<select v-model="f.Mode" @change="f.Mode==='heartbeat' && (f.Picture='none')">
+                <option v-for="(v,k) in modes" :value="k">{{v}}</option>
+              </select></label
+            >
+            <p class="hint">{{isNative(f)&&f.Mode==='gate'?'等待原生开闸指令并发回执行结果，每台同时处理一辆车。':tips[f.Mode]}}</p>
+            <div class="pair focus">
+              <label
+                >摄像头数量
+                <div>
+                  <input required type="number" min="1" max="10000" v-model.number="f.Cameras" /><em>台</em>
+                </div></label
+              >
+              <label
+                >每轮并发请求
+                <div>
+                  <input required type="number" min="1" max="10000" v-model.number="f.Concurrent" /><em
+                    >次</em
+                  >
+                </div></label
+              >
+            </div>
+            <div class="pair">
+              <label
+                >发送轮数
+                <div>
+                  <input required type="number" min="1" max="1000000" v-model.number="f.Rounds" /><em
+                    >轮</em
+                  >
+                </div></label
+              >
+              <label
+                >轮次最小间隔
+                <div>
+                  <input required type="number" min="0" max="3600000" v-model.number="f.IntervalMS" /><em
+                    >ms</em
+                  >
+                </div></label
+              >
+            </div>
+            <div class="pair settings">
+ <label>抓拍图片<select v-model="f.Picture" :disabled="f.Mode==='heartbeat'">
+ <option v-for="(name,key) in pictures" :value="key" :disabled="key==='hd'&&!isNative(f)">{{name}}</option></select></label>
+ <label>资源监控<select v-model="f.Monitor" @change="resetProbe"><option value="local">压测机本机</option><option value="remote">远程服务器</option><option value="off">关闭</option></select></label>
+ </div>
+ <div class="extras" v-if="f.Picture!=='none'">
+  <div v-if="f.Picture==='custom'">
+   <label v-for="(name,key) in photoLabels" :key="key" class="fileline">{{name}}<input type="file" accept="image/png,image/jpeg" @change="chooseImage($event,key)"></label>
+   <p>至少选一张 JPEG 或 PNG，每张不超过 2 MiB。每次识别都会发送所选图片。</p>
+  </div>
+  <p v-else>每次识别携带一张全景测试图和一张车牌测试图。</p>
+  <p v-if="!isNative(f)">标准协议仅用于测试传输，验证平台保存请选原生协议。</p>
+ </div>
+ <div v-if="f.Monitor==='remote'" class="extras">
+  <div class="pair addr"><label>采集器 IPv4<input required v-model.trim="f.MonitorHost" @input="resetProbe"></label>
+  <label>端口<input required type="number" min="1" max="65535" v-model.number="f.MonitorPort" @input="resetProbe"></label></div>
+  <label>采集器配对码<input type="password" required autocomplete="off" v-model.trim="pair" @input="resetProbe"></label>
+  <button type="button" class="register" @click="probe" :disabled="checking">{{checking?'正在检测…':'检测监控连接'}}</button>
+  <p>{{checkResult||'在目标服务器运行采集器，按使用说明配置内网地址。'}}</p>
+ </div>
+ <details>
+              <summary>连接与阶梯加压</summary>
+              <div class="pair">
+                <label
+                  >上线速率
+                  <div>
+                    <input type="number" required min="1" max="1000" v-model.number="f.ConnectRate" /><em
+                      >台/秒</em
+                    >
+                  </div></label
+                >
+                <label
+                  >单步超时
+                  <div>
+                    <input type="number" required min="1" max="60" v-model.number="f.Timeout" /><em>秒</em>
+                  </div></label
+                >
+                <label
+                  >后台心跳间隔
+                  <div>
+                    <input type="number" required min="0" max="3600" v-model.number="f.Heartbeat" /><em
+                      >秒</em
+                    >
+                  </div></label
+                >
+                <label
+                  >每轮增加并发
+                  <div>
+                    <input type="number" required min="0" :max="f.Concurrent" v-model.number="f.Step" /><em
+                      >次</em
+                    >
+                  </div></label
+                >
+              </div>
+              <p>心跳和递增量填 0 可关闭。递增时从一个步长起，逐轮加到设定并发。</p>
+            </details>
+          </fieldset>
+          <div class="plan">
+            <span>计划发送</span><strong>{{num(total)}} <small>次</small></strong>
+          </div>
+          <p v-if="error" class="bad" role="alert">{{error}}</p>
+          <button class="primary" v-if="!busy" type="submit" :disabled="!connected||starting">
+            <icon name="play"></icon>开始压测
+          </button>
+          <div class="actions" v-else>
+            <button
+              type="button"
+              class="primary"
+              :disabled="!connected||s.State!=='运行中'"
+              @click="command(s.Paused?'resume':'pause')"
+            >
+              {{s.Paused?'继续压测':'暂停发送'}}
+            </button>
+            <button
+              type="button"
+              class="stop"
+              :disabled="!connected||s.State==='停止中'"
+              @click="command('stop')"
+            >
+              停止压测
+            </button>
+          </div>
+        </form>
+        <section>
+          <article class="card monitor">
+            <h2>
+              <icon name="signal"></icon>实时监控
+              <span class="tag" :class="{run:busy,warn:s.Failed||s.State==='失败'||s.Paused}"
+                >{{s.Paused?'已暂停':s.State}}</span
+              >
+              <span class="space"></span><small>{{clock(s.Seconds)}}</small
+              ><button :disabled="!s.ID" @click="report(s)"><icon name="file"></icon>查看报告</button>
+            </h2>
+            <div class="context">
+              <span>{{targets[view.Target]}}　/　{{brands[view.Brand]||brands.SIMULATOR}}　/　{{modes[view.Mode]}}</span
+              ><span>第 {{num(s.Round)}} / {{num(view.Rounds)}} 轮</span>
+            </div>
+            <div class="track"><div :style="{width:progress+'%'}"></div></div>
+            <div class="metrics">
+              <div>
+                <label>{{s.ID&&!busy?'峰值在线':'当前在线'}}</label
+                ><strong>{{num(busy?s.Online:s.PeakOnline)}}<em> / {{num(view.Cameras)}}</em></strong>
+              </div>
+              <div><label>已发送请求</label><strong>{{num(s.Sent)}}</strong></div>
+              <div><label>Broker 已确认</label><strong class="blue">{{num(s.Ack)}}</strong></div>
+              <div><label>请求失败</label><strong :class="{bad:s.Failed}">{{num(s.Failed)}}</strong></div>
+            </div>
+            <div class="submetrics">
+              <span>当前在途 <b>{{num(s.InFlight)}}</b></span
+              ><span>峰值在途 <b>{{num(s.Peak)}}</b></span>
+              <span>设定并发 <b>{{num(view.Concurrent)}}</b></span
+              ><span>同轮最大启动差 <b>{{ms(s.Spread)}} ms</b></span>
+            </div>
+          </article>
+          <article v-if="view.Monitor && view.Monitor!=='off'" class="card resources">
+  <h2><icon name="chip"></icon>主机资源 <small>{{source(view)}}</small><span class="space"></span><small>{{monitorStatus}}</small></h2>
+  <div class="pair gauges">
+   <div class="gauge" v-for="(name,key) in resourceLabels">
+    <div><label>{{name}}</label><strong>{{hostSample?.Valid?pct(hostSample[key]):'—'}}</strong>
+     <small v-if="s.Readings">峰值 {{pct(s['Peak'+key])}}</small>
+     <small v-if="key==='Memory'&&hostSample?.Valid">{{(hostSample.UsedMB/1024).toFixed(1)}} / {{(hostSample.TotalMB/1024).toFixed(1)}} GiB</small>
+    </div>
+    <svg viewBox="0 0 160 54" preserveAspectRatio="none" aria-hidden="true">
+     <path d="M0 6H160 M0 27H160 M0 48H160" stroke="#e3ebf6" stroke-dasharray="3 3" fill="none"/>
+     <path :d="spark(key)" fill="none" :stroke="key==='CPU'?'#225cec':'#009c86'" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+    </svg>
+   </div>
+  </div>
+ </article>
+ <article class="card graph">
+            <h2>
+              <icon name="chart"></icon>请求吞吐量<span class="space"></span
+              ><small><i class="bar"></i>发送　<i class="line"></i>确认</small>
+            </h2>
+            <div class="plot">
+              <canvas ref="plot" aria-label="最近六十秒发送与确认数量"></canvas>
+              <span v-if="!s.ID">开始压测后，按秒显示发送与确认数量</span>
+            </div>
+            <div class="latency">
+              <span>Broker 确认延迟</span>
+              <span v-for="(text,key) in latency">{{text}} <b>{{s.Ack?ms(s[key]):'—'}}</b> ms</span>
+            </div>
+            <div class="latency gate" v-if="view.Mode==='gate'">
+              <span>模拟通行</span><span>开闸指令 <b>{{num(s.Gates)}}</b></span
+              ><span>P95 <b>{{s.Gates?ms(s.GateP95):'—'}}</b> ms</span>
+              <span v-if="isNative(view)">原生回执 <b>{{num(s.NativeReplies)}}</b></span><span v-else>通行已发 <b>{{num(s.Passages)}}</b></span
+              ><span>等待超时 <b>{{num(s.GateTimeouts)}}</b></span>
+            </div>
+   <div v-if="view.Picture && view.Picture!=='none'" class="latency pictures">
+    <span>抓拍上报 · {{pictures[view.Picture]}}</span><span>已确认 <b>{{num(s.Images)}}</b> 张</span>
+    <span>图片原始大小 <b>{{mib(s.ImageBytes)}}</b> MiB</span><span>存储结果需后台核验</span>
+   </div>
+          </article>
+          <article class="card log">
+            <h2>
+              <icon name="log"></icon>运行日志<span class="space"></span
+              ><small>后台心跳 {{num(s.Beats)}}　掉线 {{num(s.Lost)}}</small>
+            </h2>
+            <div v-if="s.Logs?.length" class="scroll">
+              <div v-for="line in [...s.Logs].reverse()">
+                <time>{{line.slice(0,8)}}</time>{{line.slice(10)}}
+              </div>
+            </div>
+            <p v-else>准备就绪。可用默认参数先做一次本机自测。</p>
+          </article>
+        </section>
+      </main>
+      <div v-if="panel" class="overlay" @click.self="closePanel">
+        <article class="card modal" role="dialog" aria-modal="true">
+          <h2>
+            {{titles[panel]}}<span class="space"></span
+            ><button @click="closePanel" aria-label="关闭" :disabled="registering">✕</button>
+          </h2>
+          <div v-if="panel==='history'">
+            <p>本机保留最近 30 次任务。点击记录查看或导出报告。</p>
+            <button class="record" v-for="row in rows" @click="report(row)">
+              <span
+                >{{date(row.Started)}}　{{targets[row.Target]}} · {{modes[row.Mode]}}<br />{{row.Cameras}}
+                台　{{row.Concurrent}} 并发　{{num(row.Sent)}} 次发送</span
+              ><b>{{row.State}}　›</b>
+            </button>
+            <p v-if="!rows.length">还没有已结束的任务。</p>
+          </div>
+          <form v-if="panel==='register'" @submit.prevent="register">
+            <p>
+              按 {{brands[f.Brand]}} 协议和导入顺序，为前 {{f.Cameras}}
+              台相机各建一个入口并绑定主相机。只在名称含「压测」且无真实设备的测试停车场内新增，已匹配的档案会跳过。中断后可重新执行。
+            </p>
+            <fieldset :disabled="registering">
+              <div class="pair">
+                <label>管理端 IPv4 地址<input v-model.trim="reg.Host" required /></label>
+                <label
+                  >管理端端口<input v-model.number="reg.Port" type="number" min="1" max="65535" required
+                /></label>
+                <label
+                  >停车场项目 ID<input v-model.number="reg.Project" type="number" min="1" required
+                /></label>
+                <label>区域 ID<input v-model.number="reg.Area" type="number" min="1" required /></label>
+                <label>租户 ID<input v-model.number="reg.Tenant" type="number" min="1" required /></label>
+                <label class="check"><input type="checkbox" v-model="reg.HTTPS" />使用 HTTPS</label>
+              </div>
+              <label
+                >测试后台临时访问令牌<input
+                  v-model.trim="reg.Token"
+                  type="password"
+                  required
+                  autocomplete="off"
+                  placeholder="仅用于本次建档，不写入报告"
+              /></label>
+              <p>
+                需有查询、创建权限。HTTP 会明文传输令牌，请优先使用 HTTPS 或在本机运行。MQTT
+                账号仍需单独配置。
+              </p>
+              <label class="check"
+                ><input
+                  type="checkbox"
+                  required
+                  v-model="reg.Confirm"
+                />确认在上述测试项目新增车道与模拟设备</label
+              >
+            </fieldset>
+            <p role="status">{{regStatus}}</p>
+            <button type="submit" v-if="!registering" class="primary">开始建档</button>
+            <button type="button" v-else class="stop" @click="abort.abort()">停止建档</button>
+          </form>
+          <div v-if="panel==='help'" class="help">
+            <h3>先验证发压机</h3>
+            <p>本机自测会临时启动 MQTT 服务，模拟相机独立连接。开闸由内置服务应答，结果仅反映本机能力。</p>
+            <h3>接入隔离测试平台</h3>
+            <p>
+              请先让测试 Broker 加载
+              bulk.txt，每行填写虚拟设备序列号、空格、密码。导入相同文件，避免多处同时使用同一账号。普通 TCP
+              明文传输，仅限受信任的隔离网络。
+            </p>
+            <p>
+              业务测试需另在后台登记与所选协议匹配的
+              主相机并绑定测试通道。建议先测历史识别，再测允许自动放行的入口。实时识别可能写入在场记录和订单。
+            </p>
+<h3>原生协议与图片</h3>
+ <p>每个任务选择一个品牌。原生设备必须使用 SIM-LOAD 测试身份。不同协议请分别生成账号，设备档案的品牌必须与上报协议一致。原生指令按设备和时间关联，仅模拟执行回执。请同步两台主机时钟，平台对同设备连续开闸有限制，建议车道间隔至少 2 秒。</p>
+ <p>内置图片为 JPEG 测试图。自定义图片按原文件随识别报文发送，请勿使用含个人信息的照片。图片统计仅覆盖 Broker 已确认的主请求。</p>
+ <h3>采集远程服务器</h3>
+ <p>将对应的 MRParking-Monitor 复制到目标主机。Windows 运行 MRParking-Monitor.exe -host 192.168.1.20，Linux 运行 ./MRParking-Monitor-linux-amd64 -host 192.168.1.20。把示例 IP 换成服务器自己的内网地址。默认端口 18762，配对码随采集器重启而变化。</p>
+ <p>在资源监控中选择远程服务器并检测连接。采集器只读取主机 CPU 与内存。监控中断时不会切换到发压机。</p>
+ <h3>如何理解并发</h3>
+            <p>
+              每轮从相机列表循环取设备，同时启动指定数量的请求。上一轮结束且达到最小间隔后，才开始下一轮。并发大于设备数时复用连接，通行模式除外。后台心跳、上线下线和通行回执不计入主请求数。
+            </p>
+            <h3>如何读结果</h3>
+            <p>
+              Broker 确认表示收到 QoS 1 的
+              PUBACK。入库与通行结果需在测试平台核对。通行模式额外等待匹配的开闸指令，测量识别到指令的延迟，并模拟执行回执，标准协议还会另发通过事件。等待超时也记入请求失败。
+            </p>
+            <p>关闭浏览器不会终止任务。请先停止压测，再点右上角退出程序。</p>
+            <p>
+              <a href="/third-party.txt" target="_blank" rel="noopener">第三方许可</a> ·
+              <a href="/vue-LICENSE.txt" target="_blank" rel="noopener">Vue 许可</a>
+            </p>
+          </div>
+          <div v-if="panel==='report'">
+            <p>{{date(selected.Started)}} · {{selected.ID}}</p>
+            <div class="report">
+              <div v-for="[k,v] of fields"><span>{{k}}</span><b>{{v}}</b></div>
+            </div>
+            <p v-if="selected.Target==='local'">内置服务自测，无法代表停车平台容量。</p>
+            <p v-else>Broker 确认仅表示消息已送达，业务结果需另查测试平台。</p>
+            <div class="actions">
+              <button @click="history">历史报告</button><button @click="csv">导出 CSV</button
+              ><button class="primary" @click="html">导出 HTML</button>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div v-if="exited" class="overlay"><div class="card">程序已退出，可以关闭此页。</div></div>
+    </div>
+  </body>
+</html>

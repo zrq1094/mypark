@@ -1,0 +1,147 @@
+name: mr-parking
+services:
+  mysql:
+    image: mysql:8.4
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_0900_ai_ci, --default-time-zone=+00:00, --lower-case-table-names=1]
+    environment:
+      MYSQL_DATABASE: mr_parking
+      MYSQL_USER: mr_parking
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MR_ADMIN_PASSWORD_HASH: ${MR_ADMIN_PASSWORD_HASH:-}
+      MR_ENV: ${MR_ENV:-dev}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-33306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../database/init/01-yudao.sh:/docker-entrypoint-initdb.d/01-yudao.sh:ro
+      - ../parking-server/sql/mysql:/opt/yudao-sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -Nse "SELECT 1 FROM mr_bootstrap WHERE id=1" | grep -qx 1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  mosquitto:
+    image: eclipse-mosquitto:2
+    entrypoint: [sh, /opt/mr/broker-entry.sh]
+    environment:
+      MQTT_PLATFORM_PASSWORD: ${MQTT_PLATFORM_PASSWORD:?Set MQTT_PLATFORM_PASSWORD in .env}
+      MQTT_HEALTH_PASSWORD: ${MQTT_HEALTH_PASSWORD:?Set MQTT_HEALTH_PASSWORD in .env}
+      SIM_ENTRY_PASSWORD: ${SIM_ENTRY_PASSWORD:-}
+      SIM_EXIT_PASSWORD: ${SIM_EXIT_PASSWORD:-}
+      MR_ENV: ${MR_ENV:-dev}
+    ports:
+      - "${MR_MQTT_BIND:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - mqtt-data:/mosquitto/data
+      - ./mosquitto:/opt/mr:ro
+      - ./.runtime/mqtt:/run/mr-credentials:ro
+    healthcheck:
+      test: [CMD-SHELL, 'mosquitto_pub -h 127.0.0.1 -q 1 -t mr/health -u health -P "$$MQTT_HEALTH_PASSWORD" -n']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  parking-server:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: parking-server/Dockerfile.mr
+    environment:
+      MR_DB_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MR_REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      MR_ENV: ${MR_ENV:-dev}
+      MR_TENCENT_LBS_KEY: ${MR_TENCENT_LBS_KEY:-}
+      MR_CAPTCHA_ENABLED: ${MR_CAPTCHA_ENABLED:-false}
+      MR_MOCK_PAYMENT_ENABLED: ${MR_MOCK_PAYMENT_ENABLED:-false}
+      MR_MQTT_CONFIG_KEY: ${MR_MQTT_CONFIG_KEY:-${MQTT_PLATFORM_PASSWORD}}
+      MR_MQTT_URL: ${MR_MQTT_URL:-tcp://mosquitto:1883}
+      MQTT_PLATFORM_PASSWORD: ${MQTT_PLATFORM_PASSWORD:?Set MQTT_PLATFORM_PASSWORD in .env}
+      MR_B30_ENABLED: ${MR_B30_ENABLED:-false}
+      MR_B30_BROKER_URL: ${MR_B30_BROKER_URL:-}
+      MR_B30_USERNAME: ${MR_B30_USERNAME:-}
+      MR_B30_PASSWORD: ${MR_B30_PASSWORD:-}
+      MR_B30_TENANT_ID: ${MR_B30_TENANT_ID:-0}
+      MR_B30_PROJECT_ID: ${MR_B30_PROJECT_ID:-0}
+      MR_B30_PARK_KEY: ${MR_B30_PARK_KEY:-}
+      MR_B30_APP_ID: ${MR_B30_APP_ID:-}
+      MR_B30_APP_SECRET: ${MR_B30_APP_SECRET:-}
+      MR_B30_REQUEST_TOPIC: ${MR_B30_REQUEST_TOPIC:-}
+      MR_B30_RESPONSE_TOPIC: ${MR_B30_RESPONSE_TOPIC:-}
+      MR_WECHAT_MP_APP_ID: ${MR_WECHAT_MP_APP_ID:-}
+      MR_WECHAT_MP_SECRET: ${MR_WECHAT_MP_SECRET:-}
+      MR_WX_PAY_ENABLED: ${MR_WX_PAY_ENABLED:-false}
+      MR_WX_PAY_PROJECT: ${MR_WX_PAY_PROJECT:-0}
+      MR_WX_MERCHANT: ${MR_WX_MERCHANT:-}
+      MR_WX_SERIAL: ${MR_WX_SERIAL:-}
+      MR_WX_PUBLIC_ID: ${MR_WX_PUBLIC_ID:-}
+      MR_WX_API_V3_KEY: ${MR_WX_API_V3_KEY:-}
+      MR_SCAN_BROWSER_TEST: ${MR_SCAN_BROWSER_TEST:-false}
+      MR_LANE_QR_URL: ${MR_LANE_QR_URL:-http://127.0.0.1:${ADMIN_PORT:-48081}/h5/lane.html}
+      MR_SERVER_ADDRESS: 0.0.0.0
+      MR_STORAGE_DIR: /var/lib/mr-parking/images
+      MR_LOG_DIR: /var/log/mr-parking
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mosquitto: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-48080}:48080"
+    volumes:
+      - parking-images:/var/lib/mr-parking/images
+      - parking-logs:/var/log/mr-parking
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:48080/actuator/health | grep -q ''"status":"UP"''']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+    restart: unless-stopped
+  parking-admin:
+    profiles: [app]
+    build:
+      context: ../parking-admin
+      dockerfile: Dockerfile.mr
+      args:
+        MR_CAPTCHA_ENABLED: ${MR_CAPTCHA_ENABLED:-false}
+    depends_on:
+      parking-server: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-48081}:80"
+      - "127.0.0.1:48083:8082"
+    volumes:
+      - ./nginx/admin.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+volumes:
+  mysql-data:
+  redis-data:
+  mqtt-data:
+  parking-images:
+  parking-logs:

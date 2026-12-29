@@ -1,0 +1,2 @@
+ALTER TABLE park_device
+  ADD COLUMN webrtc_url VARCHAR(2048) NOT NULL DEFAULT '' COMMENT 'WebRTC 视频播放链接';

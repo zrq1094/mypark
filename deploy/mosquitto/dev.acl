@@ -1,0 +1,37 @@
+user platform
+topic read /serverAll
+topic read aiot/plate/+
+topic read /+/+/user/update
+topic read /+/user/update
+topic write /+/user/get
+topic write /+/+/user/get
+topic write device/plate/+
+topic read device/+/message/down/+/reply
+topic write device/+/message/down/+
+topic read $/device/+/message/up/keep_alive
+topic read device/+/message/up/ivs_result
+topic read device/+/message/up/ivs_result_offline
+topic read /device/+/update
+topic write /device/+/get
+topic read parking/+/up/+
+topic write parking/+/down/+
+
+user health
+topic write mr/health
+
+pattern write aiot/plate/%u
+pattern write /+/%u/user/update
+pattern write /%u/user/update
+pattern read /%u/user/get
+pattern read /+/%u/user/get
+pattern read device/plate/%u
+pattern write $/device/%u/message/up/keep_alive
+pattern write device/%u/message/up/ivs_result
+pattern write device/%u/message/up/ivs_result_offline
+pattern read device/%u/message/down/+
+pattern write device/%u/message/down/+/reply
+pattern write /device/%u/update
+pattern write /device/%u/will
+pattern read /device/%u/get
+pattern write parking/%u/up/+
+pattern read parking/%u/down/+

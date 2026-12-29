@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>停车扫码服务</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102846;--blue:#1856cd;--sky:#eaf2ff;--muted:#516783;--gold:#ffd261}
+body{margin:0;color:var(--ink);background:var(--sky);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{position:relative;isolation:isolate;padding:0 18px calc(26px + env(safe-area-inset-bottom))}
+main:before{content:"";position:absolute;inset:0 0 auto;z-index:-1;height:290px;background:linear-gradient(172deg,#0e3b9c,#2467dd 72%,#498cf1)}
+header,article,aside{max-width:420px;margin:auto}
+header{color:white;padding:calc(28px + env(safe-area-inset-top)) 6px 0}
+.brand{font-size:17px;font-weight:650;letter-spacing:1.5px;display:flex;align-items:center;gap:10px}
+.brand b{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:white;color:var(--blue);font:bold 22px Arial}
+.scene{width:100%;display:block;margin:6px auto -1px;max-height:165px}
+article{filter:drop-shadow(0 12px 18px #153a8220);text-align:center}
+.status,.stub{background:white;padding:26px 22px}
+.status{border-radius:22px 22px 0 0}
+h1{margin:0;font-size:clamp(22px,6.4vw,28px);line-height:1.35;letter-spacing:.02em}
+p{color:var(--muted);margin:9px 0 0;font-size:15px;overflow-wrap:anywhere}
+.stub{border-radius:0 0 22px 22px;padding:22px 18px 20px}
+.cut{height:24px;background:white;mask:radial-gradient(circle at left,transparent 11px,#000 12px) left/51% 100% no-repeat,radial-gradient(circle at right,transparent 11px,#000 12px) right/51% 100% no-repeat;display:flex;align-items:center;padding:0 22px}
+.cut:before{content:"";width:100%;border-top:2px dashed #d7e2ef}
+#label{font-size:14px;color:var(--muted);letter-spacing:2px;font-weight:600}
+#plate{display:block;white-space:nowrap;font:700 clamp(26px,8vw,36px)/1.45 Consolas,"SFMono-Regular",monospace;letter-spacing:.035em;margin:9px auto 13px;color:#103f9c;user-select:all}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.4;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;min-height:44px;border:none;color:var(--blue);background:#edf4ff;border-radius:12px;padding:10px 22px}
+button:active{background:#d8e7ff}
+#pay{display:flex;background:#078449;color:white;width:100%;margin-top:20px;min-height:48px;font-size:17px}#pay:active{background:#066e3e}#pay:disabled{opacity:.65}
+#retry{background:var(--blue);color:white;margin-top:18px}
+aside{margin-top:24px;display:flex;align-items:center}
+aside svg{flex:none;color:var(--blue);margin-top:2px}
+aside{justify-content:center;gap:8px;font-weight:600}
+#details{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0;padding:15px 4px 0;border-top:1px solid #e8eef7;font-size:15px;text-align:left}
+#details dt{color:var(--muted)}
+#details dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:350px){#details{font-size:14px;padding-inline:0;column-gap:6px}}
+[hidden]{display:none!important}
+article:not(.bound) .status{border-radius:22px;padding-block:36px}
+article:not(.bound) .cut,article:not(.bound) .stub{display:none}
+@media(max-height:680px){header{padding-top:14px}.scene{height:108px}.status,.stub{padding-block:16px}aside{margin-top:18px}main:before{height:208px}}
+#amount{font-size:34px;font-weight:700;letter-spacing:-.02em;color:var(--blue);margin-top:6px}
+@media(max-height:680px){
+  main:has(#pay:not([hidden])) .scene{height:76px}
+  #ticket:has(#pay:not([hidden])) .status{padding-block:12px 6px}
+  #ticket:has(#pay:not([hidden])) .stub{padding-block:6px 14px}
+  #pay{margin-top:14px}
+}
+@media(max-height:600px){
+  #ticket:has(#pay:not([hidden])) #details{row-gap:4px;padding-top:10px}
+  #ticket:has(#pay:not([hidden])) #plate{margin-block:5px 9px}
+}
+</style>
+<main>
+<header>
+<div class="brand"><b>P</b>停车扫码服务</div>
+<svg class="scene" viewBox="0 0 356 158" fill="none" aria-hidden="true">
+<defs>
+<linearGradient id="glass" x2=".2" y2="1"><stop stop-color="#528ed8"/><stop offset="1" stop-color="#123b85"/></linearGradient>
+<linearGradient id="car" x2="0" y2="1"><stop stop-color="white"/><stop offset=".7" stop-color="#f6fbff"/><stop offset="1" stop-color="#a0c4f7"/></linearGradient>
+<pattern id="windows" width="12" height="14" patternUnits="userSpaceOnUse"><path d="M3 4h5" stroke="#fff" opacity=".35" stroke-width="4"/></pattern>
+</defs>
+<circle cx="265" cy="45" r="29" fill="#ffe6a0"/>
+<path d="M11 138V83h29V57h23V38h27v66h17V70h49v20h26V53h18V43h13v10h10v33h26V68h13V51h26v54h12V77h30v61Z" fill="#83baff" opacity=".43"/>
+<path d="M63 45h26v48H63zm125 15h30v34h-30zm78 0h20v45h-20z" fill="url(#windows)"/>
+<path d="M9 122Q39 77 66 109Q90 78 126 110Q200 87 238 110Q259 76 287 107Q312 91 345 117V148H9" fill="#174dac"/>
+<path d="M6 151H350M30 135H324" stroke="#83baff" stroke-width="2" stroke-linecap="round"/>
+<path d="M21 142h34m158 0h26m56 0h31" stroke="#ffe59b" stroke-width="3" stroke-linecap="round"/>
+<g transform="translate(278 90) rotate(-38)"><rect width="84" height="9" rx="3" fill="white"/><path d="M12 0h11l-6 9H6zm23 0h11l-6 9H29zm23 0h11l-6 9H52z" fill="#f37b48"/></g>
+<rect x="260" y="78" width="27" height="59" rx="6" fill="#ffbf38"/><rect x="260" y="78" width="19" height="59" rx="5" fill="#ffde76"/>
+<rect x="263" y="84" width="13" height="20" rx="4" fill="#153770"/><circle cx="269.5" cy="91" r="3.5" fill="#66edc9"/>
+<path d="M265 114h9m-9 5h9" stroke="#e59f2b" stroke-width="2"/>
+<ellipse cx="138" cy="136" rx="100" ry="6" fill="#0b347d" opacity=".65"/>
+<path d="M41 117l5-20q2-5 11-7l19-4 22-24q6-6 19-6h40q10 0 19 7l31 26 26 7q9 3 10 14v15l-9 5H48q-10-1-7-13" fill="url(#car)"/>
+<path d="M84 86l19-20q4-4 13-4h41q8 0 14 5l25 21Z" fill="url(#glass)"/>
+<path d="M131 62l-2 25m32-24 17 24" stroke="#eaf5ff" stroke-width="5"/>
+<path d="M96 83l17-18h11l-17 18zm44 0 16-18h-7l-15 17z" fill="white" opacity=".22"/>
+<path d="M47 100h17l-5 9H44" fill="#ff795c"/>
+<path d="M220 99l20 4 2 8h-16Z" fill="#ffda64"/>
+<path d="M109 116h61m-70-21h9m31 0h9" stroke="#92b7ef" stroke-width="3" stroke-linecap="round"/>
+<path d="M43 123h194" stroke="#17448e" stroke-width="5"/>
+<g fill="#102957" stroke="#c1d9fc" stroke-width="3"><circle cx="81" cy="121" r="18"/><circle cx="197" cy="121" r="18"/></g>
+<g fill="#cce0ff" stroke="#496ca5" stroke-width="3"><circle cx="81" cy="121" r="8"/><circle cx="197" cy="121" r="8"/></g>
+</svg>
+</header>
+<article aria-live="polite" id="ticket">
+<div class="status">
+<h1 id="title">请扫描车道屏幕上的二维码</h1>
+<div id="amount" hidden></div>
+<p id="message">等相机识别到无牌车后再扫码。<br>如需缴费，请联系岗亭。</p>
+<button hidden id="retry">重新连接</button>
+</div>
+<div class="cut"></div>
+<div class="stub">
+<div id="label">无牌车码</div>
+<strong id="plate"></strong>
+<dl id="details" hidden></dl>
+<button hidden id="pay">微信支付</button>
+</div>
+</article>
+<aside id="help" hidden>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>
+<span>出场请使用同一台手机扫车道码</span>
+</aside>
+</main>
+<script>
+const params = new URLSearchParams(location.search)
+const state = params.get('state')
+const code = params.get('code')
+let target = location.hash.slice(1)
+if (state && /^[a-f0-9]{32}$/.test(state)) {
+  try {
+    target = sessionStorage.getItem('scan.'+state) || ''
+    sessionStorage.removeItem('scan.'+state)
+  } catch { target = '' }
+  history.replaceState(null,'',location.pathname+(target ? '#'+target : ''))
+}
+const fragment = new URLSearchParams(target)
+const token = fragment.get('scan')
+const lane = fragment.get('lane')
+const el = id => document.getElementById(id)
+const messages = {
+  QUOTE:'这是您绑定的无牌车当前费用。请在出口触发无牌识别后扫码确认。',
+  PAID:'已缴费，请按现场提示通行。',
+  PENDING_ENTRY:'已申请入场，请等待道闸开启。',
+  PENDING_EXIT:'已申请出场，请等待道闸开启。',
+  PAYMENT_REQUIRED:'请向岗亭出示车码并完成缴费。',
+  MANUAL_REQUIRED:'请向岗亭出示车码，等待工作人员确认。',
+  PARK_FULL:'车位已满，请联系岗亭。',
+  GATE_UNAVAILABLE:'道闸暂时无法开启，请联系岗亭。',
+  LANE_DENIED:'本车道限制通行，请联系岗亭。'
+}
+function parkingDuration(seconds) {
+  if (!Number.isSafeInteger(seconds) || seconds < 0) return '—'
+  const days = Math.floor(seconds / 86400)
+  const hours = Math.floor(seconds / 3600) % 24
+  const minutes = Math.floor(seconds / 60) % 60
+  return (days ? days+'天' : '') + (hours ? hours+'小时' : '') +
+    (minutes ? minutes+'分钟' : '') + (seconds % 60 || !seconds ? seconds % 60+'秒' : '')
+}
+function showDetails({direction,laneName,scannedAt,entryAt,exitAt,estimatedExit,durationSeconds}) {
+  const rows = [['车道名称',laneName]]
+  if (direction === 'ENTRY') rows.push(['扫码时间',scannedAt])
+  else rows.push(['入场时间',entryAt],[estimatedExit ? '预计出场时间' : '出场时间',exitAt],
+                 ['停车时长',parkingDuration(durationSeconds)])
+  const details = el('details')
+  details.replaceChildren()
+  for (const [name,value] of rows) {
+    const label = document.createElement('dt')
+    const content = document.createElement('dd')
+    label.textContent = name
+    content.textContent = value || '—'
+    details.append(label,content)
+  }
+  details.hidden = false
+}
+async function bind() {
+  el('retry').hidden = true
+  el('title').textContent = '正在核对停车记录'
+  el('message').textContent = '请稍候…'
+  let browser
+  try {
+    const key = 'parking.unplated.browser'
+    browser = localStorage.getItem(key)
+    if (!/^[a-f0-9]{64}$/.test(browser)) {
+      browser = Array.from(crypto.getRandomValues(new Uint8Array(32)), n=>n.toString(16).padStart(2,'0')).join('')
+      localStorage.setItem(key,browser)
+      if (localStorage.getItem(key)!==browser) throw Error()
+    }
+  } catch {
+    el('title').textContent = '无法保存车码'
+    el('message').textContent = '请允许浏览器存储数据后重新扫码，或联系岗亭。'
+    return
+  }
+  try {
+    const response = await fetch('/admin-api/parking/unplated/bind',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,lane,browser,state,code})
+    })
+    const result = await response.json()
+    if (result.code !== 0) {
+      el('title').textContent = '未能绑定'
+      el('message').textContent = result.msg || '请联系岗亭'
+      return
+    }
+    if (result.data.authorizeUrl) {
+      if (!/MicroMessenger/i.test(navigator.userAgent)) {
+        el('title').textContent = '请使用微信扫码'
+        el('message').textContent = '请打开微信扫一扫，重新扫描车道二维码。'
+        return
+      }
+      const url = new URL(result.data.authorizeUrl)
+      const next = url.searchParams.get('state')
+      if (url.origin!=='https://open.weixin.qq.com' || !/^[a-f0-9]{32}$/.test(next)) throw Error()
+      sessionStorage.setItem('scan.'+next,target)
+      location.replace(url.href)
+      return
+    }
+    const {plate,direction,decision,dueCents,source} = result.data.binding
+
+    if (Number.isSafeInteger(dueCents)) {
+      el('amount').hidden=false
+      el('amount').textContent='¥'+(dueCents/100).toFixed(2)
+    }
+    const entry = direction === 'ENTRY'
+    showDetails(result.data.binding)
+    const titles = {
+      PENDING_ENTRY:'入场车码已绑定', PENDING_EXIT:'已匹配入场记录',
+      PAID:'已缴费', QUOTE:'当前预估费用', PAYMENT_REQUIRED:'应缴停车费', MANUAL_REQUIRED:'请等待岗亭确认',
+      PARK_FULL:'车位已满', GATE_UNAVAILABLE:'道闸暂时无法开启', LANE_DENIED:'本车道限制通行'
+    }
+    el('title').textContent = titles[decision] || '请联系岗亭'
+    el('ticket').classList.add('bound')
+    el('label').textContent = entry ? '我的入场车码' : source==='LANE' ? '当前出口车辆' : '我的无牌车码'
+    el('plate').textContent = plate
+    el('message').textContent = messages[decision] || '请向岗亭出示车码，核对通行状态。'
+    if (source==='LANE') {
+      el('message').textContent='请核对当前车道的车牌和金额，确认后在岗亭缴费。'
+    }
+    if (decision==='PAYMENT_REQUIRED' && dueCents===0) {
+      el('title').textContent='待岗亭确认'
+      el('message').textContent='当前无需付款，请等待岗亭确认放行。'
+      el('pay').hidden=true
+    } else if (result.data.ticket) {
+      el('title').textContent='应缴停车费'
+      el('message').textContent=source==='LANE'?'请确认车牌与当前车辆一致，再付款。':'请核对无牌车码和金额后付款。'
+      el('pay').hidden=false
+      el('pay').onclick=()=>requestPayment(result.data.ticket)
+    }
+    el('help').hidden = !entry || !['PENDING_ENTRY','MANUAL_REQUIRED'].includes(decision)
+  } catch {
+    el('title').textContent = '连接中断'
+    el('message').textContent = '请重试或联系岗亭核对通行状态。'
+    el('retry').hidden = false
+  }
+}
+async function payApi(path,ticket) {
+  const response=await fetch('/admin-api/parking/unplated/'+path,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket})
+  })
+  const result=await response.json()
+  if (result.code!==0) throw Error(result.msg || '请联系岗亭核对付款状态')
+  return result.data
+}
+async function checkPayment(ticket) {
+  el('pay').disabled=true
+  el('message').textContent='正在核对微信付款结果，请勿重复支付。'
+  try {
+    for(let i=0;i<8;i++) {
+      const status=await payApi('status',ticket)
+      if (status==='PAID') {
+        el('title').textContent='缴费成功'
+        el('message').textContent='请等待道闸开启。若未开闸，请重新识别或联系岗亭。'
+        el('pay').hidden=true
+        return
+      }
+      if (status==='REVIEW') {
+        el('message').textContent='已收到付款，订单状态有变化，请联系岗亭核对。'
+        el('pay').hidden=true
+        return
+      }
+      await new Promise(resolve=>setTimeout(resolve,1200))
+    }
+  } catch {}
+  el('message').textContent='尚未确认到账，请核对微信账单或联系岗亭，避免重复支付。'
+  el('pay').disabled=false
+}
+async function requestPayment(ticket) {
+  const pay=el('pay')
+  if (!window.WeixinJSBridge) {
+    el('message').textContent='微信支付尚未就绪，请稍后在微信内重试。'
+    return
+  }
+  pay.disabled=true
+  pay.textContent='查询付款结果'
+  pay.onclick=()=>checkPayment(ticket)
+  try {
+    const args=await payApi('pay',ticket)
+    window.WeixinJSBridge.invoke('getBrandWCPayRequest',args,()=>checkPayment(ticket))
+  } catch(error) {
+    el('message').textContent=error.message || '请联系岗亭核对付款结果。'
+    pay.disabled=false
+  }
+}
+window.addEventListener('hashchange',()=>location.reload())
+el('retry').onclick = () => location.reload()
+if (/^(scan|lane)=[a-f0-9]{32}$/.test(target)) bind()
+else if (state || code) {
+  el('title').textContent='授权已过期'
+  el('message').textContent='请重新扫描车道二维码。'
+}
+</script>
+</html>

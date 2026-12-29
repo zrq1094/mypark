@@ -1,0 +1,9 @@
+services:
+  parking-server:
+    build:
+      context: ..
+      dockerfile: deploy/server-artifact.Dockerfile
+  parking-admin:
+    build:
+      context: ..
+      dockerfile: deploy/admin-artifact.Dockerfile

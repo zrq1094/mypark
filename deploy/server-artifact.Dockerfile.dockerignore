@@ -1,0 +1,5 @@
+**
+!parking-server/
+!parking-server/yudao-server/
+!parking-server/yudao-server/target/
+!parking-server/yudao-server/target/yudao-server.jar

@@ -1,0 +1,3 @@
+ALTER TABLE park_vehicle_type
+  ADD COLUMN entry_voice VARCHAR(16) NOT NULL DEFAULT '',
+  ADD COLUMN exit_voice VARCHAR(16) NOT NULL DEFAULT '';

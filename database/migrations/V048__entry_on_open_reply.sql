@@ -1,0 +1,1 @@
+ALTER TABLE park_lane ADD COLUMN entry_on_open_reply BOOLEAN NOT NULL DEFAULT FALSE;

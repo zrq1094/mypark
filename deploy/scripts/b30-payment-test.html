@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B30 停车缴费联调</title>
+<style>
+  :root { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #162b3a; background: #edf2f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { background: #172f40; color: white; padding: 32px max(24px, calc((100% - 1100px)/2)); }
+  h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); }
+  header p { color: #c6d7df; margin-bottom: 0; }
+  main { max-width: 1148px; margin: auto; padding: 24px; }
+  section { background: white; border: 1px solid #d5e0e6; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  h2 { margin: 0 0 16px; font-size: 19px; }
+  h2 small { display: block; margin-top: 5px; color: #4b6474; font: 13px Consolas, monospace; }
+  form { margin: 0 0 16px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  input, select, button { min-height: 40px; padding: 8px 12px; border-radius: 6px; font: inherit; }
+  input, select { border: 1px solid #aabdc9; width: 100%; background: white; color: inherit; }
+  button { border: 0; background: #126553; color: white; font-weight: 600; cursor: pointer; margin-top: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .danger { background: #9b3125; }
+  .warning { color: #773119; background: #fff3e6; padding: 12px; border-radius: 6px; }
+  .result { font-size: 14px; min-height: 1.4em; overflow-wrap: anywhere; }
+  .error { color: #a32c22; }
+  pre { overflow: auto; max-height: 300px; padding: 12px; background: #f1f5f7; border-radius: 6px; font-size: 13px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: #31596c; }
+  dialog { width: min(94%, 660px); border: 1px solid #aabdc9; border-radius: 10px; padding: 22px; }
+  dialog::backdrop { background: #1427359c; }
+  .actions { display: flex; justify-content: flex-end; gap: 12px; }
+  .secondary { background: #435b69; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; gap: 0; } main { padding: 14px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>B30 停车缴费联调</h1>
+  <p>查找车道待缴订单，核对费用，再回传已收款记录。</p>
+</header>
+<main>
+  <div class="grid">
+    <section>
+      <h2>查询车道当前订单 <small>GetLaneOrder</small></h2>
+      <form id="lane-form">
+        <label>车道编号 <input id="lane" value="2" maxlength="32" required></label>
+        <button>查询车道并获取费用</button>
+      </form>
+      <div class="result" id="lane-status" role="status"></div>
+      <details id="lane-detail" hidden><summary>查看原始回执</summary><pre></pre></details>
+    </section>
+    <section>
+      <h2>查询停车订单费用 <small>GetOrderPrice</small></h2>
+      <form id="price-form">
+        <label>停车订单号 <input id="order" maxlength="100" required></label>
+        <button>查询费用</button>
+      </form>
+      <div class="result" id="price-status" role="status"></div>
+      <details id="price-detail" hidden><summary>查看原始回执</summary><pre></pre></details>
+    </section>
+  </div>
+  <section>
+    <h2>通知车辆缴费 <small>PaySuccess</small></h2>
+    <p class="warning">请在实际收款后录入凭证。发送会登记缴费，出口可能联动开闸。</p>
+    <form id="payment-form">
+      <div class="fields">
+        <label>收款流水号 <input name="receipt" maxlength="100" required></label>
+        <label>实际收款金额（元） <input name="received" inputmode="decimal" type="number" min="0.01" max="999999" step="0.01" required></label>
+        <label>实际收款方式
+          <select name="method" required>
+            <option value="">请选择</option>
+            <option value="79001">线下现金</option>
+            <option value="79003">微信支付</option>
+            <option value="79007">支付宝支付</option>
+            <option value="79009">第三方支付</option>
+            <option value="79010">线下微信</option>
+            <option value="79011">线下支付宝</option>
+          </select>
+        </label>
+        <label>实际收款时间（北京时间） <input name="paidAt" type="datetime-local" step="1" required></label>
+        <label>备注 <input name="remarks" maxlength="200"></label>
+      </div>
+      <button id="preview" disabled>核对并预览缴费通知</button>
+    </form>
+    <div class="result" id="payment-status" role="status"></div>
+    <details id="payment-detail" hidden><summary>查看原始回执</summary><pre></pre></details>
+  </section>
+</main>
+<dialog id="confirmation">
+  <h2>确认发送缴费通知</h2>
+  <p>请确认流水号、订单号及实收金额与收款凭证一致，现场允许车辆放行。</p>
+  <pre id="notice"></pre>
+  <form method="dialog" class="actions">
+    <button value="cancel" class="secondary" autofocus>返回核对</button>
+    <button value="send" class="danger">确认已收款并发送</button>
+  </form>
+</dialog>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const lane = byId("lane");
+  const order = byId("order");
+  const confirmation = byId("confirmation");
+  const paymentForm = byId("payment-form");
+  let current = null;
+  let pricedOrder = null;
+  let busy = false;
+
+  function setStatus(step, message, error = false, response = null) {
+    const status = byId(step + "-status");
+    const detail = byId(step + "-detail");
+    status.textContent = message;
+    status.classList.toggle("error", error);
+    detail.hidden = !response;
+    detail.querySelector("pre").textContent = response ? JSON.stringify(response, null, 2) : "";
+  }
+
+  function updateButtons() {
+    const payable = current && current.lane === lane.value.trim()
+      && current.order === order.value.trim() && current.order === pricedOrder;
+    document.querySelectorAll("main button").forEach(button => button.disabled = busy);
+    byId("preview").disabled = busy || !payable;
+  }
+
+  async function call(route, body) {
+    const response = await fetch("/api/" + route, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "请求失败");
+    return data;
+  }
+
+  function submit(id, step, action) {
+    byId(id).addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy) return;
+      const fields = Object.fromEntries(new FormData(event.currentTarget));
+      busy = true;
+      document.querySelectorAll("main input, main select").forEach(field => field.disabled = true);
+      updateButtons();
+      try {
+        await action(fields);
+      } catch (error) {
+        setStatus(step, error.message, true);
+      } finally {
+        busy = false;
+        document.querySelectorAll("main input, main select").forEach(field => field.disabled = false);
+        updateButtons();
+      }
+    });
+  }
+
+  const money = (value) => value == null ? "—" : "¥" + Number(value).toFixed(2);
+  async function getPrice(number) {
+    pricedOrder = null;
+    setStatus("price", "正在查询费用…");
+    const reply = await call("price", {order: number});
+    const data = reply.Data;
+    if (reply.ResultCode !== 200 || !data) {
+      setStatus("price", reply.ResultCode + " · " + reply.ResultMsg, true, reply);
+      return;
+    }
+    pricedOrder = number;
+    setStatus("price", [data.LicensePlateNumber, "应收 " + money(data.TotalAmountDue),
+      "实收字段 " + money(data.TotalAmountPaid), "优惠 " + money(data.DiscountAmount)]
+      .filter(Boolean).join("　"), false, reply);
+  }
+
+  lane.addEventListener("input", () => {
+    current = null;
+    setStatus("lane", "");
+    setStatus("payment", "");
+    updateButtons();
+  });
+  order.addEventListener("input", () => {
+    pricedOrder = null;
+    setStatus("price", "");
+    setStatus("payment", "");
+    updateButtons();
+  });
+  submit("lane-form", "lane", async () => {
+    current = null;
+    pricedOrder = null;
+    order.value = "";
+    paymentForm.reset();
+    setStatus("lane", "正在查询车道…");
+    setStatus("price", "");
+    setStatus("payment", "");
+    const laneNo = lane.value.trim();
+    const reply = await call("lane", {lane: laneNo});
+    const number = reply.Data?.OrderNo;
+    if (reply.ResultCode !== 200 || !number) {
+      setStatus("lane", reply.ResultCode + " · " + reply.ResultMsg, reply.ResultCode !== 1002, reply);
+      return;
+    }
+    current = {lane: laneNo, order: number};
+    order.value = number;
+    setStatus("lane", number + "　车道待缴金额 " + money(reply.Data.ChargeMoney), false, reply);
+    try {
+      await getPrice(number);
+    } catch (error) {
+      setStatus("price", error.message, true);
+    }
+  });
+  submit("price-form", "price", () => getPrice(order.value.trim()));
+  submit("payment-form", "payment", async (fields) => {
+    const body = {...fields, lane: lane.value.trim(), order: order.value.trim()};
+    setStatus("payment", "正在核对订单与费用…");
+    const {notice, preview} = await call("preview", body);
+    byId("notice").textContent = JSON.stringify(notice, null, 2);
+    confirmation.returnValue = "cancel";
+    confirmation.showModal();
+    await new Promise(resolve => confirmation.addEventListener("close", resolve, {once: true}));
+    if (confirmation.returnValue !== "send") {
+      setStatus("payment", "已取消发送。");
+      return;
+    }
+    setStatus("payment", "正在发送缴费通知并等待 B30 回执…");
+    const reply = await call("notify", {...body, preview, confirmed: true});
+    setStatus("payment", reply.ResultCode + " · " + reply.ResultMsg, reply.ResultCode !== 200, reply);
+    if (reply.ResultCode === 200) current = null;
+  });
+</script>
+</body>
+</html>

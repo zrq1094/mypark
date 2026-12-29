@@ -1,0 +1,2 @@
+ALTER TABLE park_lane ADD COLUMN popup_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 0;
+ALTER TABLE park_pass_record ADD COLUMN popup_timeout_at DATETIME(3) NULL;

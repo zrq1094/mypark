@@ -1,0 +1,12 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack enable && corepack pnpm@10.28.0 install --frozen-lockfile
+COPY . .
+ARG MR_CAPTCHA_ENABLED=false
+ENV VITE_APP_CAPTCHA_ENABLE=$MR_CAPTCHA_ENABLED
+ENV VITE_BASE_URL=""
+RUN corepack pnpm@10.28.0 build:prod
+
+FROM nginx:alpine
+COPY --from=build /app/dist-prod/ /usr/share/nginx/html/

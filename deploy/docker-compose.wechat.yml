@@ -1,0 +1,4 @@
+services:
+  parking-server:
+    volumes:
+      - ${MR_WX_KEY_DIR:?Set MR_WX_KEY_DIR}:/run/parking-wx:ro

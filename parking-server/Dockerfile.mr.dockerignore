@@ -1,0 +1,10 @@
+**
+!parking-server/
+!parking-server/**
+!database/
+!database/migrations/
+!database/migrations/**
+!database/seed/
+!database/seed/**
+parking-server/**/target
+parking-server/**/.flattened-pom.xml

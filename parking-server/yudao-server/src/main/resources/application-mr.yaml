@@ -1,0 +1,114 @@
+server:
+  address: ${MR_SERVER_ADDRESS:127.0.0.1}
+  port: ${BACKEND_PORT:48080}
+
+spring:
+  application:
+    name: mr-parking
+  jackson:
+    time-zone: UTC
+  task:
+    scheduling:
+      pool:
+        size: 4
+  flyway:
+    locations: classpath:db/parking
+    baseline-on-migrate: true
+    baseline-version: 0
+    clean-disabled: true
+    url: ${spring.datasource.dynamic.datasource.master.url}
+    user: ${spring.datasource.dynamic.datasource.master.username}
+    password: ${spring.datasource.dynamic.datasource.master.password}
+  datasource:
+    dynamic:
+      primary: master
+      strict: true
+      datasource:
+        master:
+          name: mr_parking
+          url: "jdbc:mysql://${MR_DB_HOST:127.0.0.1}:${MYSQL_PORT:33306}/mr_parking?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=${MR_DB_SSL_MODE:DISABLED}&allowPublicKeyRetrieval=${MR_DB_ALLOW_PUBLIC_KEY:true}&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
+          username: ${MYSQL_USER:mr_parking}
+          password: ${MYSQL_PASSWORD}
+    druid:
+      stat-view-servlet:
+        enabled: false
+  data:
+    redis:
+      host: ${MR_REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+      password: ${REDIS_PASSWORD}
+  quartz:
+    job-store-type: jdbc
+    jdbc:
+      initialize-schema: never
+    wait-for-jobs-to-complete-on-shutdown: true
+  boot:
+    admin:
+      context-path: /admin
+      client:
+        enabled: false
+
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  file:
+    name: ${MR_LOG_DIR:.runtime/logs}/mr-parking.log
+
+yudao:
+  web:
+    admin-ui:
+      url: ${MR_ADMIN_URL:http://127.0.0.1:48081}
+  security:
+    mock-enable: false
+  captcha:
+    enable: ${MR_CAPTCHA_ENABLED:true}
+  swagger:
+    title: 展跃智能智慧停车收费管理系统
+    description: 展跃智能 管理后台 API
+  codegen:
+    db-schemas: mr_parking
+
+wx:
+  mp:
+    app-id: ${MR_WECHAT_MP_APP_ID:mr-parking-unconfigured}
+    secret: ${MR_WECHAT_MP_SECRET:}
+  miniapp:
+    appid: ${MR_WECHAT_MINI_APP_ID:mr-parking-unconfigured}
+    secret: ${MR_WECHAT_MINI_SECRET:}
+
+justauth:
+  enabled: true
+  cache:
+    type: REDIS
+
+mr:
+  environment: ${MR_ENV:prod}
+  payment:
+    mock-enabled: ${MR_MOCK_PAYMENT_ENABLED:false}
+  mqtt:
+    url: ${MR_MQTT_URL:tcp://127.0.0.1:1883}
+    password: ${MQTT_PLATFORM_PASSWORD:}
+    enabled: ${MR_MQTT_ENABLED:true}
+    offline-seconds: ${MR_MQTT_OFFLINE_SECONDS:90}
+    retain-days: ${MR_MQTT_RETAIN_DAYS:14}
+  b30:
+    enabled: ${MR_B30_ENABLED:false}
+    broker-url: ${MR_B30_BROKER_URL:}
+    username: ${MR_B30_USERNAME:}
+    password: ${MR_B30_PASSWORD:}
+    tenant-id: ${MR_B30_TENANT_ID:0}
+    project-id: ${MR_B30_PROJECT_ID:0}
+    park-key: ${MR_B30_PARK_KEY:}
+    app-id: ${MR_B30_APP_ID:}
+    app-secret: ${MR_B30_APP_SECRET:}
+    request-topic: ${MR_B30_REQUEST_TOPIC:}
+    response-topic: ${MR_B30_RESPONSE_TOPIC:}
+  storage-directory: ${MR_STORAGE_DIR:.runtime/images}
