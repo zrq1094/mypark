@@ -1,4 +1,4 @@
-# 展跃智能智慧停车收费管理系统
+# 安远智能智慧停车收费管理系统
 
 MR Parking 采用 Java 21、Spring Boot 3、基础框架 Vue3 后台、MySQL 8.4、Redis 和 Eclipse Mosquitto。
 
